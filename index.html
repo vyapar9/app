@@ -4281,6 +4281,67 @@ tbody tr:hover {
   background: rgba(52, 211, 153, 0.12) !important;
 }
 </style>
+ <script>
+// 🛡️ 38. 100% Double-Entry & Duplicate Protection Fix (Repairing Delivery & All Sales)
+(function() {
+  window._ajayLastTxSig = "";
+  window._ajayLastTxTime = 0;
+
+  function patchDoubleEntryGuard() {
+    if (typeof db === "undefined" || !Array.isArray(db.tx) || db.tx._ajayGuarded) return;
+
+    var origPush = db.tx.push;
+    db.tx.push = function() {
+      var now = Date.now();
+      for (var i = 0; i < arguments.length; i++) {
+        var entry = arguments[i];
+        if (entry && typeof entry === "object") {
+          var sig = String(entry.t) + "|" + String(entry.note) + "|" + String(entry.amt) + "|" + String(entry.cname || "");
+          // यदि पिछले 2 सेकंड में बिल्कुल यही एंट्री सेव हुई है, तो दूसरी बार सेव होने से रोकना
+          if (sig === window._ajayLastTxSig && (now - window._ajayLastTxTime) < 2000) {
+            console.warn("Duplicate entry blocked:", sig);
+            return db.tx.length;
+          }
+          window._ajayLastTxSig = sig;
+          window._ajayLastTxTime = now;
+        }
+      }
+      return origPush.apply(this, arguments);
+    };
+    db.tx._ajayGuarded = true;
+  }
+
+  // Udhaar Ledger mein bhi double entry rokna
+  function patchUdhaarDoubleGuard() {
+    if (typeof ajayUdhaarLedger === "undefined" || !Array.isArray(ajayUdhaarLedger) || ajayUdhaarLedger._ajayUGuarded) return;
+    window._ajayLastUSig = "";
+    window._ajayLastUTime = 0;
+
+    var origUnshift = ajayUdhaarLedger.unshift;
+    ajayUdhaarLedger.unshift = function() {
+      var now = Date.now();
+      for (var i = 0; i < arguments.length; i++) {
+        var u = arguments[i];
+        if (u && typeof u === "object") {
+          var uSig = String(u.name) + "|" + String(u.due) + "|" + String(u.item || "");
+          if (uSig === window._ajayLastUSig && (now - window._ajayLastUTime) < 2000) {
+            return ajayUdhaarLedger.length;
+          }
+          window._ajayLastUSig = uSig;
+          window._ajayLastUTime = now;
+        }
+      }
+      return origUnshift.apply(this, arguments);
+    };
+    ajayUdhaarLedger._ajayUGuarded = true;
+  }
+
+  setInterval(function() {
+    patchDoubleEntryGuard();
+    patchUdhaarDoubleGuard();
+  }, 300);
+})();
+ </script>
 </body>
 </html>
 
