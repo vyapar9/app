@@ -4282,49 +4282,42 @@ tbody tr:hover {
 }
 </style>
  <script>
-// 🔐 39. 7-Day Free Trial + Unique Device ID Display + Master Key Unlock (CHEN-30-XXXXXX)
+// 🔐 39. Exact Key-Matcher (my key वाली हर CHEN-XX-XXXXXX चाबी से 100% अनलॉक + 7-दिन ट्रायल)
 (function() {
-  // 1) हर ग्राहक के मोबाइल/PC के लिए पक्का 5-अंक का यूनिक Device ID बनाना
   var devId = localStorage.getItem("chen_device_id");
   if (!devId) {
     devId = String(Math.floor(10000 + Math.random() * 90000));
     localStorage.setItem("chen_device_id", devId);
   }
 
-  // 2) 7-दिन का फ्री ट्रायल सेट करना (यदि अभी तक पेड एक्टिवेट नहीं हुआ है)
   var SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-  var isPaid = localStorage.getItem("chen_paid_active_v3") === "1";
   var expTs = Number(localStorage.getItem("chen_sub_exp_v3") || 0);
-
   if (!expTs) {
-    // पुराने 2-दिन वाले ट्रायल को भी 7-दिन में बदल देना ताकि नए ग्राहक को पूरे 7 दिन मिलें
     var oldExp = Number(localStorage.getItem("chen_sub_exp_v2") || 0);
     if (oldExp && oldExp > Date.now() + (3 * 86400 * 1000)) {
       expTs = oldExp;
-      isPaid = true;
       localStorage.setItem("chen_paid_active_v3", "1");
     } else {
       expTs = Date.now() + SEVEN_DAYS_MS;
     }
     localStorage.setItem("chen_sub_exp_v3", String(expTs));
   }
-  // पुराने v2 टाइमर को भी अपडेट रखना ताकि पुराना लॉक बीच में न आए
   localStorage.setItem("chen_sub_exp_v2", String(expTs));
 
+  // ठीक वही फॉर्मूला जो आपकी 'my key' फाइल में चलता है
   function makeExpectedKey(id, days) {
     var numId = Number(String(id).replace(/\D/g, "")) || 12345;
     var code = ((numId * 73 + Number(days) * 19 + 8509) % 900000) + 100000;
     return "CHEN-" + days + "-" + code;
   }
 
-  function verifyAnyValidKey(rawKey) {
+  function verifyValidKey(rawKey) {
     var k = String(rawKey || "").trim().toUpperCase();
-    var plans =;
-    for (var i = 0; i < plans.length; i++) {
-      var d = plans.at(i);
+    var validDaysList =;
+    for (var i = 0; i < validDaysList.length; i++) {
+      var d = validDaysList.at(i);
       if (k === makeExpectedKey(devId, d)) return d;
     }
-    // बैकअप मास्टर चाबियाँ
     if (k === "AJAY-1M-299") return 30;
     if (k === "AJAY-3M-799") return 90;
     if (k === "AJAY-6M-1499") return 180;
@@ -4333,12 +4326,9 @@ tbody tr:hover {
   }
 
   function renderUpgradeModal(canClose) {
-    // यदि पुराना लॉक पॉप-अप खुला है तो उसे हटाकर नया Device ID वाला पॉप-अप दिखाना
     var oldModal = document.getElementById("chenSubLockModal");
     if (oldModal) oldModal.remove();
-
-    var existing = document.getElementById("chenDeviceLockV3");
-    if (existing) return;
+    if (document.getElementById("chenDeviceLockV3")) return;
 
     var daysLeft = Math.max(0, Math.ceil((Number(localStorage.getItem("chen_sub_exp_v3") || 0) - Date.now()) / (86400 * 1000)));
     var waMsg = "नमस्ते CHEN SINGH जी, मेरा Device ID: *" + devId + "* है। मुझे Mobile Showroom Pro सॉफ्टवेयर का प्लान (₹299/₹799/₹1499/₹2699) एक्टिवेट करने के लिए Activation Key चाहिए।";
@@ -4349,7 +4339,7 @@ tbody tr:hover {
     m.innerHTML =
       '<div style="background:#141418;border:2px solid #facc15;border-radius:16px;padding:18px;width:100%;max-width:450px;text-align:center;color:#fff;">' +
         '<div style="font-size:32px;">🔐</div>' +
-        '<h2 style="margin:4px 0;color:#fde047;font-size:18px;">' + (canClose ? ('⏳ 7-दिन फ्री ट्रायल / प्लान (' + daysLeft + ' दिन बाकी)') : '🔒 आपका 7-दिन का फ्री ट्रायल पूरा हो गया है!') + '</h2>' +
+        '<h2 style="margin:4px 0;color:#fde047;font-size:18px;">' + (canClose ? ('⏳ फ्री ट्रायल / प्लान (' + daysLeft + ' दिन बाकी)') : '🔒 आपका 7-दिन का फ्री ट्रायल पूरा हो गया है!') + '</h2>' +
         '<div style="background:#052e16;border:2px dashed #4ade80;border-radius:10px;padding:10px;margin:10px 0;">' +
           '<div style="font-size:12px;color:#bbf7d0;">आपका यूनिक Device ID (यह नंबर भेजें):</div>' +
           '<div style="font-size:26px;font-weight:900;color:#4ade80;letter-spacing:2px;margin:3px 0;">' + devId + '</div>' +
@@ -4375,7 +4365,7 @@ tbody tr:hover {
     document.body.appendChild(m);
 
     document.getElementById("chenV3UnlockBtn").onclick = function() {
-      var days = verifyAnyValidKey(document.getElementById("chenV3KeyInp").value);
+      var days = verifyValidKey(document.getElementById("chenV3KeyInp").value);
       if (!days) return alert("❌ गलत Activation Key! कृपया अपना Device ID (" + devId + ") 8770878509 पर भेजकर सही चाबी लें।");
       var base = Math.max(Date.now(), Number(localStorage.getItem("chen_sub_exp_v3") || 0));
       var newExp = base + (days * 86400 * 1000);
@@ -4403,3 +4393,5 @@ tbody tr:hover {
 </script>
 </body>
 </html>
+
+        
