@@ -4280,68 +4280,205 @@ input:focus, select:focus {
 tbody tr:hover {
   background: rgba(52, 211, 153, 0.12) !important;
 }
-</style>
- <script>
-// 🛡️ 38. 100% Double-Entry & Duplicate Protection Fix (Repairing Delivery & All Sales)
-(function() {
-  window._ajayLastTxSig = "";
-  window._ajayLastTxTime = 0;
-
-  function patchDoubleEntryGuard() {
-    if (typeof db === "undefined" || !Array.isArray(db.tx) || db.tx._ajayGuarded) return;
-
-    var origPush = db.tx.push;
-    db.tx.push = function() {
-      var now = Date.now();
-      for (var i = 0; i < arguments.length; i++) {
-        var entry = arguments[i];
-        if (entry && typeof entry === "object") {
-          var sig = String(entry.t) + "|" + String(entry.note) + "|" + String(entry.amt) + "|" + String(entry.cname || "");
-          // यदि पिछले 2 सेकंड में बिल्कुल यही एंट्री सेव हुई है, तो दूसरी बार सेव होने से रोकना
-          if (sig === window._ajayLastTxSig && (now - window._ajayLastTxTime) < 2000) {
-            console.warn("Duplicate entry blocked:", sig);
-            return db.tx.length;
-          }
-          window._ajayLastTxSig = sig;
-          window._ajayLastTxTime = now;
-        }
-      }
-      return origPush.apply(this, arguments);
-    };
-    db.tx._ajayGuarded = true;
-  }
-
-  // Udhaar Ledger mein bhi double entry rokna
-  function patchUdhaarDoubleGuard() {
-    if (typeof ajayUdhaarLedger === "undefined" || !Array.isArray(ajayUdhaarLedger) || ajayUdhaarLedger._ajayUGuarded) return;
-    window._ajayLastUSig = "";
-    window._ajayLastUTime = 0;
-
-    var origUnshift = ajayUdhaarLedger.unshift;
-    ajayUdhaarLedger.unshift = function() {
-      var now = Date.now();
-      for (var i = 0; i < arguments.length; i++) {
-        var u = arguments[i];
-        if (u && typeof u === "object") {
-          var uSig = String(u.name) + "|" + String(u.due) + "|" + String(u.item || "");
-          if (uSig === window._ajayLastUSig && (now - window._ajayLastUTime) < 2000) {
-            return ajayUdhaarLedger.length;
-          }
-          window._ajayLastUSig = uSig;
-          window._ajayLastUTime = now;
-        }
-      }
-      return origUnshift.apply(this, arguments);
-    };
-    ajayUdhaarLedger._ajayUGuarded = true;
-  }
-
-  setInterval(function() {
-    patchDoubleEntryGuard();
-    patchUdhaarDoubleGuard();
-  }, 300);
-})();
  </script>
+<script>
+// 🛡️ 39. MASTER SINGLE-ENTRY LOCK (100% Double Save Fix)
+(function() {
+  function applySingleMasterSaveLock() {
+    var saveBtn = Array.from(document.querySelectorAll("button")).find(function(b) {
+      return (b.innerText || "").includes("एंट्री सेव करें");
+    });
+    if (!saveBtn || saveBtn.dataset.ajayMasterCloned === "1") return;
+
+    // 1) Purane saare duplicate click listeners ko saaf karne ke liye button ko clone karna
+    var cleanBtn = saveBtn.cloneNode(true);
+    cleanBtn.dataset.ajayMasterCloned = "1";
+    cleanBtn.removeAttribute("onclick");
+    saveBtn.parentNode.replaceChild(cleanBtn, saveBtn);
+
+    // 2) Ek hi clean click handler lagana jo 1.2 second mein sirf 1 baar chalega
+    cleanBtn.addEventListener("click", function(e) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      if (window._ajaySaveBusy) return;
+      window._ajaySaveBusy = true;
+      setTimeout(function() { window._ajaySaveBusy = false; }, 1200);
+
+      var xMode = document.getElementById("x-mode");
+      var mode = xMode ? xMode.value : "acc_sale";
+      var amt = Number(document.getElementById("x-amt").value || 0);
+      var dt = document.getElementById("x-date").value || new Date().toISOString().slice(0, 10);
+      var cname = (document.getElementById("saleCustNameInput") ? document.getElementById("saleCustNameInput").value.trim() : "") || "ग्राहक";
+      var cphone = (document.getElementById("saleCustPhoneInput") ? document.getElementById("saleCustPhoneInput").value.trim() : "") || "-";
+      var due = (document.getElementById("saleUdhaarInput") ? Number(document.getElementById("saleUdhaarInput").value || 0) : 0);
+
+      // CASE 1: रिपेयरिंग मोबाइल डिलीवरी (सिर्फ 1 एंट्री + जॉब कार्ड से हटेगा)
+      if (mode === "REP_DEL" || mode === "rep_delivery") {
+        var repSel = document.getElementById("ajayRepSel") || document.getElementById("txDropRepJob");
+        if (!repSel || repSel.value === "") {
+          window._ajaySaveBusy = false;
+          return alert("⚠️ कृपया रिपेयरिंग मोबाइल चुनें!");
+        }
+        if (amt <= 0) {
+          window._ajaySaveBusy = false;
+          return alert("⚠️ कृपया रकम ₹ डालें!");
+        }
+        var rIdx = Number(repSel.value);
+        var job = db.rep[rIdx];
+        if (!job) {
+          window._ajaySaveBusy = false;
+          return alert("❌ जॉब कार्ड नहीं मिला!");
+        }
+
+        var fName = (cname !== "ग्राहक") ? cname : (job.c || "ग्राहक");
+        var fPhone = (cphone !== "-") ? cphone : (job.m || "-");
+        var rDesc = "🛠️ रिपेयरिंग: " + job.p + " (" + job.i + ")";
+
+        db.tx.push({ t: "income", cname: fName, cphone: fPhone, note: rDesc, qty: 1, amt: amt, d: dt });
+        db.rep.splice(rIdx, 1);
+        save();
+
+        if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
+          ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: fName, phone: fPhone, item: rDesc, total: amt, due: due });
+          if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
+        }
+        if (fPhone.replace(/\D/g, "").length >= 10 && typeof ajayDirectImageBill === "function") {
+          ajayDirectImageBill("REPAIR", fName, fPhone, job.p, job.i, amt, due);
+        }
+
+        repSel.innerHTML = '<option value="">-- रिपेयरिंग मोबाइल चुनें (' + db.rep.length + ') --</option>' +
+          db.rep.map(function(r, i) { return '<option value="' + i + '">🛠️ ' + r.c + ' | ' + r.p + ' (' + r.i + ') — ₹' + r.cost + '</option>'; }).join("");
+        resetSaleInputs();
+        return;
+      }
+
+      // CASE 2: कस्टम पैराग्राफ / फ़ोल्डर (CF::)
+      if (mode.startsWith("CF::")) {
+        var fn = mode.slice(4);
+        var cfStock = document.getElementById("ajayCfStock");
+        var cfQty = document.getElementById("ajayCfQty");
+        var q = Math.max(1, Number(cfQty ? cfQty.value : 1));
+        var nTxt = document.getElementById("x-note").value.trim();
+        if (amt <= 0) {
+          window._ajaySaveBusy = false;
+          return alert("⚠️ कृपया रकम ₹ डालें!");
+        }
+        var desc = "";
+        if (cfStock && cfStock.value !== "") {
+          var idx = Number(cfStock.value);
+          var st = db.acc[idx];
+          if (!st || Number(st.q) < q) {
+            window._ajaySaveBusy = false;
+            return alert("⚠️ स्टॉक में केवल " + (st ? st.q : 0) + " पीस हैं!");
+          }
+          db.acc[idx].q = Number(st.q) - q;
+          desc = "[" + fn + "] " + st.n + (nTxt ? " (" + nTxt + ")" : "");
+        } else {
+          if (!nTxt) {
+            window._ajaySaveBusy = false;
+            return alert("⚠️ कृपया स्टॉक से चुनें या विवरण लिखें!");
+          }
+          desc = "[" + fn + "] " + nTxt;
+        }
+
+        db.tx.push({ t: "income", cname: cname, cphone: cphone, note: desc, qty: q, amt: amt, d: dt });
+        save();
+        if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
+          ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: cname, phone: cPhone, item: desc, total: amt, due: due });
+          if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
+        }
+        if (cphone.replace(/\D/g, "").length >= 10 && typeof ajayDirectImageBill === "function") {
+          ajayDirectImageBill("SALE", cname, cphone, desc + " (Qty: " + q + ")", fn, amt, due);
+        }
+        document.getElementById("x-note").value = "";
+        resetSaleInputs();
+        return;
+      }
+
+      // CASE 3: मल्टी-आइटम बास्केट (अगर टोकरी में आइटम हैं)
+      if (typeof ajayInlineBasket !== "undefined" && ajayInlineBasket.length > 0 && mode === "acc_sale") {
+        var sel = document.getElementById("x-acc-item");
+        if (sel && sel.value !== "") {
+          var curIdx = Number(sel.value);
+          var curItem = db.acc[curIdx];
+          var curQty = Math.max(1, Number(document.getElementById("x-qty").value || 1));
+          if (curItem) {
+            ajayInlineBasket.push({ idx: curIdx, cat: curItem.c || "Acc", name: curItem.n, qty: curQty, total: Number(curItem.s || 0) * curQty });
+          }
+        }
+        var labels = [], totQty = 0;
+        ajayInlineBasket.forEach(function(b) {
+          totQty += b.qty;
+          labels.push("[" + b.cat + "] " + b.name + " x" + b.qty);
+          if (db.acc[b.idx]) db.acc[b.idx].q = Math.max(0, Number(db.acc[b.idx].q) - b.qty);
+        });
+        var combinedNote = labels.join(" + ");
+        db.tx.push({ t: "income", cname: cname, cphone: cphone, note: combinedNote, qty: totQty, amt: amt, d: dt });
+        save();
+        if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
+          ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: cname, phone: cphone, item: combinedNote, total: amt, due: due });
+          if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
+        }
+        if (cphone.replace(/\D/g, "").length >= 10 && typeof ajayDirectImageBill === "function") {
+          ajayDirectImageBill("SALE", cname, cphone, combinedNote, "एक्सेसरी बिक्री", amt, due);
+        }
+        ajayInlineBasket = [];
+        if (typeof renderInlineBasketTags === "function") renderInlineBasketTags();
+        if (typeof fillAccDropdown === "function") fillAccDropdown();
+        resetSaleInputs();
+        return;
+      }
+
+      // CASE 4: सामान्य एंट्री (एक्सेसरी / अन्य आमदनी / खर्च / सेकंड हैंड फोन)
+      if (typeof window.addTx === "function") {
+        var shDrop = document.getElementById("ajayShPhoneSelect");
+        if (mode === "SH_PHONE_SALE" && shDrop && shDrop.value) {
+          var selectedLabel = shDrop.value;
+          var matchImei = selectedLabel.match(/IMEI:\s*([^\)]+)/);
+          var soldImei = matchImei ? matchImei[1].trim() : "";
+          var phIdx = db.ph.findIndex(function(p) { return (p.m + " (IMEI: " + p.i + ")") === selectedLabel; });
+          if (phIdx !== -1) db.ph.splice(phIdx, 1);
+          if (soldImei && typeof ajayPermanentPhoneLog !== "undefined") {
+            var found = ajayPermanentPhoneLog.find(function(it) { return it.imei === soldImei; });
+            if (found) {
+              found.status = "✅ बिक चुका है";
+              found.buyerName = cname;
+              found.buyerPhone = cphone;
+              found.sellDate = new Date().toLocaleDateString("en-IN");
+              if (typeof savePermanentPhoneLog === "function") savePermanentPhoneLog();
+            }
+          }
+          db.tx.push({ t: "income", cname: cname, cphone: cphone, note: selectedLabel, qty: 1, amt: amt, d: dt });
+          save();
+          shDrop.style.display = "none";
+          xMode.value = "acc_sale";
+          if (typeof toggleTxMode === "function") toggleTxMode();
+        } else {
+          window.addTx();
+        }
+
+        if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
+          var lastTx = db.tx[db.tx.length - 1];
+          ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: cname, phone: cphone, item: lastTx ? lastTx.note : "सामान", total: amt, due: due });
+          if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
+        }
+        resetSaleInputs();
+      }
+    }, true);
+  }
+
+  function resetSaleInputs() {
+    document.getElementById("x-amt").value = "";
+    if (document.getElementById("x-qty")) document.getElementById("x-qty").value = "1";
+    if (document.getElementById("saleCustNameInput")) document.getElementById("saleCustNameInput").value = "";
+    if (document.getElementById("saleCustPhoneInput")) document.getElementById("saleCustPhoneInput").value = "";
+    if (document.getElementById("saleUdhaarInput")) document.getElementById("saleUdhaarInput").value = "";
+  }
+
+  setInterval(applySingleMasterSaveLock, 400);
+})();
+</script>
 </body>
 </html>
 
