@@ -3919,9 +3919,12 @@ setInterval(function() {
   }, true);
 })();
 </script>
-<script>
-// 📂 PART A: बगल वाले Category Dropdown (#a-cat & #x-cat) में नया फोल्डर बनाना
+ <script>
+// 📂 PART A (100% Single Copy Lock): Category Dropdown (#a-cat & #x-cat) में नया फोल्डर बनाना
 (function() {
+  if (window._ajayPartAStarted) return;
+  window._ajayPartAStarted = true;
+
   var CATS_KEY = "ajay_custom_categories_v1";
   function getCats() { return JSON.parse(localStorage.getItem(CATS_KEY) || "[]"); }
   function saveCats(arr) { localStorage.setItem(CATS_KEY, JSON.stringify(arr)); }
@@ -3932,7 +3935,13 @@ setInterval(function() {
       var sel = document.getElementById(id);
       if (!sel) return;
       var cur = sel.value;
-      Array.from(sel.querySelectorAll(".ajay-c-opt")).forEach(function(o) { o.remove(); });
+
+      // पुराने कस्टम या डुप्लीकेट ऑप्शन साफ करना
+      Array.from(sel.options).forEach(function(o) {
+        if (o.classList.contains("ajay-c-opt") || o.value === "__NEW_FOLDER__" || list.includes(o.value)) {
+          o.remove();
+        }
+      });
 
       list.forEach(function(cn) {
         var o = document.createElement("option");
@@ -3973,7 +3982,7 @@ setInterval(function() {
 
   setInterval(updateCategoryDropdowns, 600);
 })();
-</script>
+ </script>
  <script>
 // 🛠️ PART B: रिपेयरिंग मोबाइल डिलीवरी (100% Single Entry + जॉब कार्ड से हटेगा)
 (function() {
