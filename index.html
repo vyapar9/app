@@ -292,6 +292,12 @@
 
   let db = JSON.parse(localStorage.getItem('ajay_shop_pro_data')) || { acc: [], ph: [], rep: [], tx: [] };
   let editAccIdx = -1, editPhIdx = -1, editRepIdx = -1;
+ // डेटाबेस (db) के सभी हिस्सों को सुरक्षित रखने का पैच
+if (!db || typeof db !== 'object') db = {};
+if (!Array.isArray(db.acc)) db.acc = [];
+if (!Array.isArray(db.ph)) db.ph = [];
+if (!Array.isArray(db.rep)) db.rep = [];
+if (!Array.isArray(db.tx)) db.tx = [];
   let currentCatFilter = 'All';
 
   function save() { localStorage.setItem('ajay_shop_pro_data', JSON.stringify(db)); drawAll(); }
