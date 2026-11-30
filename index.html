@@ -3920,143 +3920,82 @@ setInterval(function() {
 })();
 </script>
 <script>
-// 🚀 FINAL ALL-IN-ONE v2: बगल वाले Category Dropdown (#x-cat & #a-cat) में नया फोल्डर + रिपेयरिंग डिलीवरी (100% Single Entry)
+// 📂 PART A: बगल वाले Category Dropdown (#a-cat & #x-cat) में नया फोल्डर बनाना
 (function() {
   var CATS_KEY = "ajay_custom_categories_v1";
-  function getCustomCats() { return JSON.parse(localStorage.getItem(CATS_KEY) || "[]"); }
-  function saveCustomCats(arr) { localStorage.setItem(CATS_KEY, JSON.stringify(arr)); }
+  function getCats() { return JSON.parse(localStorage.getItem(CATS_KEY) || "[]"); }
+  function saveCats(arr) { localStorage.setItem(CATS_KEY, JSON.stringify(arr)); }
 
-  // 1) तीनों जगह (#a-cat, #x-cat, और #cat-filter-bar) पर कस्टम कैटेगरी जोड़ना
-  function syncCustomCategoriesUI(selectNewCat) {
-    var customList = getCustomCats();
+  function updateCategoryDropdowns(selectCat) {
+    var list = getCats();
+    ["a-cat", "x-cat"].forEach(function(id) {
+      var sel = document.getElementById(id);
+      if (!sel) return;
+      var cur = sel.value;
+      Array.from(sel.querySelectorAll(".ajay-c-opt")).forEach(function(o) { o.remove(); });
 
-    // (क) स्टॉक जोड़ने वाले ड्रॉपडाउन (#a-cat) में जोड़ना
-    var aCat = document.getElementById("a-cat");
-    if (aCat) {
-      Array.from(aCat.querySelectorAll(".ajay-cust-cat")).forEach(function(o) { o.remove(); });
-      customList.forEach(function(cName) {
-        var opt = document.createElement("option");
-        opt.className = "ajay-cust-cat";
-        opt.value = cName;
-        opt.text = "📂 " + cName;
-        aCat.appendChild(opt);
+      list.forEach(function(cn) {
+        var o = document.createElement("option");
+        o.className = "ajay-c-opt";
+        o.value = cn;
+        o.text = "📂 " + cn;
+        sel.appendChild(o);
       });
-      var addOptA = document.createElement("option");
-      addOptA.className = "ajay-cust-cat";
-      addOptA.value = "__ADD_NEW_CAT__";
-      addOptA.text = "➕ नया फोल्डर / कैटेगरी बनाएं...";
-      aCat.appendChild(addOptA);
-      if (selectNewCat) aCat.value = selectNewCat;
-    }
 
-    // (ख) लेन-देन के बगल वाले ड्रॉपडाउन (#x-cat) में जोड़ना
-    var xCat = document.getElementById("x-cat");
-    if (xCat) {
-      Array.from(xCat.querySelectorAll(".ajay-cust-cat")).forEach(function(o) { o.remove(); });
-      customList.forEach(function(cName) {
-        var opt2 = document.createElement("option");
-        opt2.className = "ajay-cust-cat";
-        opt2.value = cName;
-        opt2.text = "📂 " + cName;
-        xCat.appendChild(opt2);
-      });
-      var addOptX = document.createElement("option");
-      addOptX.className = "ajay-cust-cat";
-      addOptX.value = "__ADD_NEW_CAT__";
-      addOptX.text = "➕ नया फोल्डर / कैटेगरी बनाएं...";
-      xCat.appendChild(addOptX);
-      if (selectNewCat) {
-        xCat.value = selectNewCat;
-        if (typeof fillAccDropdown === "function") fillAccDropdown();
-      }
-    }
+      var addO = document.createElement("option");
+      addO.className = "ajay-c-opt";
+      addO.value = "__NEW_FOLDER__";
+      addO.text = "➕ नया फोल्डर / कैटेगरी बनाएं...";
+      sel.appendChild(addO);
 
-    // (ग) स्टॉक टेबल के ऊपर वाले फिल्टर बार में भी कस्टम फोल्डर के बटन दिखाना
-    var filterBar = document.getElementById("cat-filter-bar");
-    if (filterBar && typeof db !== "undefined" && Array.isArray(db.acc)) {
-      customList.forEach(function(cName) {
-        var exists = Array.from(filterBar.querySelectorAll("button")).some(function(b) {
-          return b.dataset.customCat === cName;
+      if (selectCat) sel.value = selectCat;
+      else if (cur && cur !== "__NEW_FOLDER__") sel.value = cur;
+
+      if (!sel.dataset.ajayCatReady) {
+        sel.dataset.ajayCatReady = "1";
+        sel.addEventListener("change", function() {
+          if (sel.value === "__NEW_FOLDER__") {
+            var nm = prompt("📂 नए फोल्डर / कैटेगरी का नाम लिखें (जैसे: Folder, Memory Card, Toys):");
+            if (nm && nm.trim()) {
+              var clean = nm.trim();
+              var arr = getCats();
+              if (!arr.includes(clean)) { arr.push(clean); saveCats(arr); }
+              updateCategoryDropdowns(clean);
+              if (id === "x-cat" && typeof fillAccDropdown === "function") fillAccDropdown();
+            } else {
+              sel.value = (id === "x-cat") ? "All" : "Other";
+            }
+          }
         });
-        if (!exists) {
-          var cnt = db.acc.filter(function(x) { return (x.c || "Other") === cName; }).length;
-          var btn = document.createElement("button");
-          btn.type = "button";
-          btn.dataset.customCat = cName;
-          btn.className = "cbtn" + (typeof currentCatFilter !== "undefined" && currentCatFilter === cName ? " active" : "");
-          btn.innerText = "📂 " + cName + " (" + cnt + ")";
-          btn.onclick = function() {
-            if (typeof setCatFilter === "function") setCatFilter(cName);
-          };
-          filterBar.appendChild(btn);
-        }
-      });
-    }
+      }
+    });
   }
 
-  function promptAndCreateCategory(targetSelectEl) {
-    var nm = prompt("📂 नए फोल्डर / कैटेगरी का नाम लिखें (जैसे: Folder / Display, Memory Card, Toys):");
-    if (nm && nm.trim()) {
-      var clean = nm.trim();
-      var list = getCustomCats();
-      if (!list.includes(clean)) {
-        list.push(clean);
-        saveCustomCats(list);
-      }
-      syncCustomCategoriesUI(clean);
-      if (targetSelectEl) targetSelectEl.value = clean;
-      if (targetSelectEl && targetSelectEl.id === "x-cat" && typeof fillAccDropdown === "function") {
-        fillAccDropdown();
-      }
-    } else {
-      if (targetSelectEl) targetSelectEl.value = (targetSelectEl.id === "x-cat") ? "All" : "Other";
-    }
-  }
-
-  function initCleanTxAndCategorySystem() {
+  setInterval(updateCategoryDropdowns, 600);
+})();
+</script>
+ <script>
+// 🛠️ PART B: रिपेयरिंग मोबाइल डिलीवरी (100% Single Entry + जॉब कार्ड से हटेगा)
+(function() {
+  function initRepairDeliveryMode() {
     var xMode = document.getElementById("x-mode");
-    var xCat = document.getElementById("x-cat");
-    var aCat = document.getElementById("a-cat");
     var origBtn = Array.from(document.querySelectorAll("button")).find(function(b) {
       return (b.innerText || "").includes("एंट्री सेव करें");
     });
+    if (!xMode || !origBtn || xMode.dataset.ajayRepReady === "1") return;
+    xMode.dataset.ajayRepReady = "1";
 
-    syncCustomCategoriesUI();
-
-    if (aCat && !aCat.dataset.ajayCatHooked) {
-      aCat.dataset.ajayCatHooked = "1";
-      aCat.addEventListener("change", function() {
-        if (aCat.value === "__ADD_NEW_CAT__") promptAndCreateCategory(aCat);
-      });
-    }
-
-    if (xCat && !xCat.dataset.ajayCatHooked) {
-      xCat.dataset.ajayCatHooked = "1";
-      xCat.addEventListener("change", function() {
-        if (xCat.value === "__ADD_NEW_CAT__") promptAndCreateCategory(xCat);
-      });
-    }
-
-    if (!xMode || !origBtn || xMode.dataset.ajayFinalV2 === "1") return;
-    xMode.dataset.ajayFinalV2 = "1";
-
-    // Save button को clone करके पुराने सारे duplicate click listeners साफ़ करना
-    var saveBtn = origBtn.cloneNode(true);
-    saveBtn.removeAttribute("onclick");
-    origBtn.parentNode.replaceChild(saveBtn, origBtn);
-
-    // पहले ड्रॉपडाउन (#x-mode) में सिर्फ 'रिपेयरिंग मोबाइल डिलीवरी' जोड़ना
     var oRep = document.createElement("option");
     oRep.value = "REP_DEL";
     oRep.text = "🛠️ रिपेयरिंग मोबाइल डिलीवरी (जॉब से हटेगा)";
     xMode.appendChild(oRep);
 
     var repSel = document.createElement("select");
-    repSel.id = "ajayRepSel";
+    repSel.id = "ajayRepJobDropdown";
     repSel.style.cssText = "display:none; border:2px solid #a855f7; color:#e9d5ff; font-weight:bold;";
     xMode.parentNode.insertBefore(repSel, xMode.nextSibling);
 
-    function loadRepJobs() {
+    function fillRepList() {
       var jobs = (typeof db !== "undefined" && Array.isArray(db.rep)) ? db.rep : [];
       repSel.innerHTML = '<option value="">-- रिपेयरिंग मोबाइल चुनें (' + jobs.length + ') --</option>';
       jobs.forEach(function(r, i) {
@@ -4083,219 +4022,58 @@ setInterval(function() {
         document.getElementById("x-note").style.display = "none";
         var moreBtn = document.getElementById("ajayAddMoreInlineBtn");
         if (moreBtn) moreBtn.style.display = "none";
-        loadRepJobs();
+        fillRepList();
       }
     });
 
-    // Single Clean Save Handler (100% एक ही बार सेव होगा)
-    saveBtn.addEventListener("click", function(e) {
+    // Save button par capture phase mein sirf REP_DEL ko rok kar 1 baar save karna
+    origBtn.addEventListener("click", function(e) {
+      if (xMode.value !== "REP_DEL") return;
       e.preventDefault();
       e.stopImmediatePropagation();
 
-      if (window._ajaySaveLock) return;
-      window._ajaySaveLock = true;
-      setTimeout(function() { window._ajaySaveLock = false; }, 1000);
+      if (window._ajayRepLock) return;
+      window._ajayRepLock = true;
+      setTimeout(function() { window._ajayRepLock = false; }, 1200);
 
-      var mode = xMode.value;
+      if (repSel.value === "") return alert("⚠️ कृपया रिपेयरिंग मोबाइल चुनें!");
       var amt = Number(document.getElementById("x-amt").value || 0);
+      if (amt <= 0) return alert("⚠️ कृपया रकम ₹ डालें!");
+
+      var rIdx = Number(repSel.value);
+      var job = db.rep[rIdx];
+      if (!job) return alert("❌ जॉब कार्ड नहीं मिला!");
+
       var dt = document.getElementById("x-date").value || new Date().toISOString().slice(0, 10);
-      var cname = (document.getElementById("saleCustNameInput") ? document.getElementById("saleCustNameInput").value.trim() : "") || "ग्राहक";
-      var cphone = (document.getElementById("saleCustPhoneInput") ? document.getElementById("saleCustPhoneInput").value.trim() : "") || "-";
+      var cname = (document.getElementById("saleCustNameInput") ? document.getElementById("saleCustNameInput").value.trim() : "") || job.c || "ग्राहक";
+      var cphone = (document.getElementById("saleCustPhoneInput") ? document.getElementById("saleCustPhoneInput").value.trim() : "") || job.m || "-";
       var due = (document.getElementById("saleUdhaarInput") ? Number(document.getElementById("saleUdhaarInput").value || 0) : 0);
+      var rDesc = "🛠️ रिपेयरिंग: " + job.p + " (" + job.i + ")";
 
-      // A) रिपेयरिंग मोबाइल डिलीवरी
-      if (mode === "REP_DEL") {
-        if (repSel.value === "") return alert("⚠️ कृपया रिपेयरिंग मोबाइल चुनें!");
-        if (amt <= 0) return alert("⚠️ कृपया रकम ₹ डालें!");
-        var rIdx = Number(repSel.value);
-        var job = db.rep[rIdx];
-        if (!job) return alert("❌ जॉब कार्ड नहीं मिला!");
+      db.rep.splice(rIdx, 1);
+      db.tx.push({ t: "income", cname: cname, cphone: cphone, note: rDesc, qty: 1, amt: amt, d: dt });
+      save();
 
-        var fName = (cname !== "ग्राहक") ? cname : (job.c || "ग्राहक");
-        var fPhone = (cphone !== "-") ? cphone : (job.m || "-");
-        var rDesc = "🛠️ रिपेयरिंग: " + job.p + " (" + job.i + ")";
-
-        db.rep.splice(rIdx, 1);
-        db.tx.push({ t: "income", cname: fName, cphone: fPhone, note: rDesc, qty: 1, amt: amt, d: dt });
-        save();
-
-        if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
-          ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: fName, phone: fPhone, item: rDesc, total: amt, due: due });
-          if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
-        }
-        if (fPhone.replace(/\D/g, "").length >= 10 && typeof ajayDirectImageBill === "function") {
-          ajayDirectImageBill("REPAIR", fName, fPhone, job.p, job.i, amt, due);
-        }
-
-        loadRepJobs();
-        clearAllSaleFields();
-        return;
+      if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
+        ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: cname, phone: cphone, item: rDesc, total: amt, due: due });
+        if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
+      }
+      if (cphone.replace(/\D/g, "").length >= 10 && typeof ajayDirectImageBill === "function") {
+        ajayDirectImageBill("REPAIR", cname, cphone, job.p, job.i, amt, due);
       }
 
-      // B) मल्टी-आइटम बास्केट
-      if (typeof ajayInlineBasket !== "undefined" && ajayInlineBasket.length > 0 && mode === "acc_sale") {
-        var sel = document.getElementById("x-acc-item");
-        if (sel && sel.value !== "") {
-          var curIdx = Number(sel.value);
-          var curItem = db.acc[curIdx];
-          var curQty = Math.max(1, Number(document.getElementById("x-qty").value || 1));
-          if (curItem) {
-            ajayInlineBasket.push({ idx: curIdx, cat: curItem.c || "Acc", name: curItem.n, qty: curQty, total: Number(curItem.s || 0) * curQty });
-          }
-        }
-        var labels = [], totQty = 0;
-        ajayInlineBasket.forEach(function(b) {
-          totQty += b.qty;
-          labels.push("[" + b.cat + "] " + b.name + " x" + b.qty);
-          if (db.acc[b.idx]) db.acc[b.idx].q = Math.max(0, Number(db.acc[b.idx].q) - b.qty);
-        });
-        var combinedNote = labels.join(" + ");
-        db.tx.push({ t: "income", cname: cname, cphone: cphone, note: combinedNote, qty: totQty, amt: amt, d: dt });
-        save();
-        if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
-          ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: cname, phone: cphone, item: combinedNote, total: amt, due: due });
-          if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
-        }
-        if (cphone.replace(/\D/g, "").length >= 10 && typeof ajayDirectImageBill === "function") {
-          ajayDirectImageBill("SALE", cname, cphone, combinedNote, "एक्सेसरी बिक्री", amt, due);
-        }
-        ajayInlineBasket = [];
-        if (typeof renderInlineBasketTags === "function") renderInlineBasketTags();
-        if (typeof fillAccDropdown === "function") fillAccDropdown();
-        clearAllSaleFields();
-        return;
-      }
-
-      // C) सामान्य एक्सेसरी / कस्टम फोल्डर बिक्री / खर्च
-      if (typeof window.addTx === "function") {
-        window.addTx();
-        if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
-          var lastTx = db.tx[db.tx.length - 1];
-          ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: cname, phone: cphone, item: lastTx ? lastTx.note : "सामान", total: amt, due: due });
-          if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
-        }
-        clearAllSaleFields();
-      }
-    });
+      fillRepList();
+      document.getElementById("x-amt").value = "";
+      if (document.getElementById("saleCustNameInput")) document.getElementById("saleCustNameInput").value = "";
+      if (document.getElementById("saleCustPhoneInput")) document.getElementById("saleCustPhoneInput").value = "";
+      if (document.getElementById("saleUdhaarInput")) document.getElementById("saleUdhaarInput").value = "";
+    }, true);
   }
 
-  function clearAllSaleFields() {
-    document.getElementById("x-amt").value = "";
-    if (document.getElementById("x-qty")) document.getElementById("x-qty").value = "1";
-    if (document.getElementById("saleCustNameInput")) document.getElementById("saleCustNameInput").value = "";
-    if (document.getElementById("saleCustPhoneInput")) document.getElementById("saleCustPhoneInput").value = "";
-    if (document.getElementById("saleUdhaarInput")) document.getElementById("saleUdhaarInput").value = "";
-  }
-
-  setInterval(initCleanTxAndCategorySystem, 400);
+  setInterval(initRepairDeliveryMode, 500);
 })();
-</script>   
- <script>
-// 🔧 40. '+ स्टॉक जोड़ें' बटन का 100% पक्का फिक्स (बगल वाले ड्रॉपडाउन में नया फोल्डर सहित)
-(function() {
-  var CATS_KEY = "ajay_custom_categories_v1";
-  function getCats() { return JSON.parse(localStorage.getItem(CATS_KEY) || "[]"); }
-  function saveCats(arr) { localStorage.setItem(CATS_KEY, JSON.stringify(arr)); }
-
-  function fixStockButtonAndFolders() {
-    var aCat = document.getElementById("a-cat");
-    var xCat = document.getElementById("x-cat");
-    var stockBtn = document.getElementById("acc-save-btn");
-
-    // 1) दोनों ड्रॉपडाउन (#a-cat और #x-cat) में कस्टम फोल्डर जोड़ना
-    [aCat, xCat].forEach(function(sel) {
-      if (!sel) return;
-      var cur = sel.value;
-      Array.from(sel.querySelectorAll(".ajay-c-opt")).forEach(function(o) { o.remove(); });
-
-      getCats().forEach(function(cn) {
-        var o = document.createElement("option");
-        o.className = "ajay-c-opt";
-        o.value = cn;
-        o.text = "📂 " + cn;
-        sel.appendChild(o);
-      });
-
-      var addO = document.createElement("option");
-      addO.className = "ajay-c-opt";
-      addO.value = "__NEW_FOLDER__";
-      addO.text = "➕ नया फोल्डर / कैटेगरी बनाएं...";
-      sel.appendChild(addO);
-
-      if (cur && cur !== "__NEW_FOLDER__") sel.value = cur;
-
-      if (!sel.dataset.ajayFolderBound) {
-        sel.dataset.ajayFolderBound = "1";
-        sel.addEventListener("change", function() {
-          if (sel.value === "__NEW_FOLDER__") {
-            var nm = prompt("📂 नए फोल्डर / कैटेगरी का नाम लिखें:");
-            if (nm && nm.trim()) {
-              var clean = nm.trim();
-              var list = getCats();
-              if (!list.includes(clean)) { list.push(clean); saveCats(list); }
-              fixStockButtonAndFolders();
-              sel.value = clean;
-              if (sel.id === "x-cat" && typeof fillAccDropdown === "function") fillAccDropdown();
-            } else {
-              sel.value = (sel.id === "x-cat") ? "All" : "Other";
-            }
-          }
-        });
-      }
-    });
-
-    // 2) '+ स्टॉक जोड़ें' (#acc-save-btn) को 100% चालू करना
-    if (stockBtn && !stockBtn.dataset.ajayStockFixed) {
-      stockBtn.dataset.ajayStockFixed = "1";
-      stockBtn.onclick = function(e) {
-        if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
-        var cEl = document.getElementById("a-cat");
-        var nEl = document.getElementById("a-name");
-        var bEl = document.getElementById("a-buy");
-        var sEl = document.getElementById("a-sell");
-        var qEl = document.getElementById("a-qty");
-
-        var cVal = (cEl && cEl.value !== "__NEW_FOLDER__") ? cEl.value : "Other";
-        var nVal = nEl ? nEl.value.trim() : "";
-        if (!nVal) return alert("⚠️ कृपया प्रोडक्ट का नाम लिखें!");
-
-        var obj = {
-          c: cVal,
-          n: nVal,
-          b: Number(bEl ? bEl.value : 0) || 0,
-          s: Number(sEl ? sEl.value : 0) || 0,
-          q: Number(qEl ? qEl.value : 0) || 0
-        };
-
-        if (typeof db === "undefined") {
-          window.db = JSON.parse(localStorage.getItem("ajay_shop_pro_data") || '{"acc":[],"ph":[],"rep":[],"tx":[]}');
-        }
-
-        if (typeof editAccIdx !== "undefined" && editAccIdx >= 0) {
-          db.acc[editAccIdx] = obj;
-          if (typeof cancelEditAcc === "function") cancelEditAcc();
-        } else {
-          db.acc.push(obj);
-          if (nEl) nEl.value = "";
-          if (bEl) bEl.value = "";
-          if (sEl) sEl.value = "";
-          if (qEl) qEl.value = "1";
-        }
-
-        if (typeof save === "function") {
-          save();
-        } else {
-          localStorage.setItem("ajay_shop_pro_data", JSON.stringify(db));
-          if (typeof drawAll === "function") drawAll();
-        }
-        if (typeof fillAccDropdown === "function") fillAccDropdown();
-      };
-    }
-  }
-
-  setInterval(fixStockButtonAndFolders, 400);
-})();
-</script>
+                   
+ </script>
 </body>
 </html>
 
