@@ -3919,6 +3919,30 @@ setInterval(function() {
   }, true);
 })();
 </script>
+ <script>
+// 🔗 40. Clean Lock Merger (28 की दुकान सेटिंग/Google Sheet सुरक्षित रखते हुए केवल 32 का एक ही लॉक चलाना)
+(function() {
+  // 1) यदि 32 वाले लॉक से सॉफ्टवेयर एक्टिवेट हो चुका है, तो 28 वाले पुराने लॉक को भी उतने ही दिन के लिए अनलॉक रखना
+  function syncLocks() {
+    var exp32 = Number(localStorage.getItem("chen_lic_exp_v1") || localStorage.getItem("chen_license_exp") || localStorage.getItem("chen_sub_exp_v3") || 0);
+    var exp28 = Number(localStorage.getItem("chen_sub_exp_v2") || 0);
+    var maxExp = Math.max(exp32, exp28);
+
+    if (maxExp > Date.now()) {
+      localStorage.setItem("chen_sub_exp_v2", String(maxExp));
+    }
+
+    // 2) यदि स्क्रीन पर दोनों लॉक पॉप-अप आ जाएं, तो 28 वाले पुराने पॉप-अप (#chenSubLockModal) को छिपाना ताकि केवल 32 वाला एक ही लॉक दिखे
+    var oldModal28 = document.getElementById("chenSubLockModal");
+    if (oldModal28 && (maxExp > Date.now() || document.querySelector("[id*='Lock'], [id*='lic']"))) {
+      oldModal28.remove();
+    }
+  }
+
+  syncLocks();
+  setInterval(syncLocks, 300);
+})();
+</script>
 </body>
 </html>
 
