@@ -4189,7 +4189,113 @@ setInterval(function() {
 
   setInterval(initCleanTxAndCategorySystem, 400);
 })();
-</script>          
+</script>   
+ <script>
+// 🔧 40. '+ स्टॉक जोड़ें' बटन का 100% पक्का फिक्स (बगल वाले ड्रॉपडाउन में नया फोल्डर सहित)
+(function() {
+  var CATS_KEY = "ajay_custom_categories_v1";
+  function getCats() { return JSON.parse(localStorage.getItem(CATS_KEY) || "[]"); }
+  function saveCats(arr) { localStorage.setItem(CATS_KEY, JSON.stringify(arr)); }
+
+  function fixStockButtonAndFolders() {
+    var aCat = document.getElementById("a-cat");
+    var xCat = document.getElementById("x-cat");
+    var stockBtn = document.getElementById("acc-save-btn");
+
+    // 1) दोनों ड्रॉपडाउन (#a-cat और #x-cat) में कस्टम फोल्डर जोड़ना
+    [aCat, xCat].forEach(function(sel) {
+      if (!sel) return;
+      var cur = sel.value;
+      Array.from(sel.querySelectorAll(".ajay-c-opt")).forEach(function(o) { o.remove(); });
+
+      getCats().forEach(function(cn) {
+        var o = document.createElement("option");
+        o.className = "ajay-c-opt";
+        o.value = cn;
+        o.text = "📂 " + cn;
+        sel.appendChild(o);
+      });
+
+      var addO = document.createElement("option");
+      addO.className = "ajay-c-opt";
+      addO.value = "__NEW_FOLDER__";
+      addO.text = "➕ नया फोल्डर / कैटेगरी बनाएं...";
+      sel.appendChild(addO);
+
+      if (cur && cur !== "__NEW_FOLDER__") sel.value = cur;
+
+      if (!sel.dataset.ajayFolderBound) {
+        sel.dataset.ajayFolderBound = "1";
+        sel.addEventListener("change", function() {
+          if (sel.value === "__NEW_FOLDER__") {
+            var nm = prompt("📂 नए फोल्डर / कैटेगरी का नाम लिखें:");
+            if (nm && nm.trim()) {
+              var clean = nm.trim();
+              var list = getCats();
+              if (!list.includes(clean)) { list.push(clean); saveCats(list); }
+              fixStockButtonAndFolders();
+              sel.value = clean;
+              if (sel.id === "x-cat" && typeof fillAccDropdown === "function") fillAccDropdown();
+            } else {
+              sel.value = (sel.id === "x-cat") ? "All" : "Other";
+            }
+          }
+        });
+      }
+    });
+
+    // 2) '+ स्टॉक जोड़ें' (#acc-save-btn) को 100% चालू करना
+    if (stockBtn && !stockBtn.dataset.ajayStockFixed) {
+      stockBtn.dataset.ajayStockFixed = "1";
+      stockBtn.onclick = function(e) {
+        if (e) { e.preventDefault(); e.stopImmediatePropagation(); }
+        var cEl = document.getElementById("a-cat");
+        var nEl = document.getElementById("a-name");
+        var bEl = document.getElementById("a-buy");
+        var sEl = document.getElementById("a-sell");
+        var qEl = document.getElementById("a-qty");
+
+        var cVal = (cEl && cEl.value !== "__NEW_FOLDER__") ? cEl.value : "Other";
+        var nVal = nEl ? nEl.value.trim() : "";
+        if (!nVal) return alert("⚠️ कृपया प्रोडक्ट का नाम लिखें!");
+
+        var obj = {
+          c: cVal,
+          n: nVal,
+          b: Number(bEl ? bEl.value : 0) || 0,
+          s: Number(sEl ? sEl.value : 0) || 0,
+          q: Number(qEl ? qEl.value : 0) || 0
+        };
+
+        if (typeof db === "undefined") {
+          window.db = JSON.parse(localStorage.getItem("ajay_shop_pro_data") || '{"acc":[],"ph":[],"rep":[],"tx":[]}');
+        }
+
+        if (typeof editAccIdx !== "undefined" && editAccIdx >= 0) {
+          db.acc[editAccIdx] = obj;
+          if (typeof cancelEditAcc === "function") cancelEditAcc();
+        } else {
+          db.acc.push(obj);
+          if (nEl) nEl.value = "";
+          if (bEl) bEl.value = "";
+          if (sEl) sEl.value = "";
+          if (qEl) qEl.value = "1";
+        }
+
+        if (typeof save === "function") {
+          save();
+        } else {
+          localStorage.setItem("ajay_shop_pro_data", JSON.stringify(db));
+          if (typeof drawAll === "function") drawAll();
+        }
+        if (typeof fillAccDropdown === "function") fillAccDropdown();
+      };
+    }
+  }
+
+  setInterval(fixStockButtonAndFolders, 400);
+})();
+</script>
 </body>
 </html>
 
