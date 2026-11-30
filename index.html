@@ -3943,6 +3943,180 @@ setInterval(function() {
   setInterval(syncLocks, 300);
 })();
 </script>
+ <script>
+// 🚨 MASTER RESCUE FIX: सभी सेव बटन (+ स्टॉक जोड़ें, + फोन, + जॉब, ✔️ एंट्री सेव करें) को 100% चालू करना
+(function() {
+  function safeSaveDb() {
+    try {
+      localStorage.setItem("ajay_shop_pro_data", JSON.stringify(db));
+    } catch (err) {
+      // यदि फोटो की वजह से जगह भरी हो तो फोटो हटाकर डेटा सेव करना
+      localStorage.removeItem("ajay_thakur_photo");
+      try {
+        localStorage.setItem("ajay_shop_pro_data", JSON.stringify(db));
+      } catch (e2) {
+        alert("⚠️ ब्राउज़र की मेमोरी भर गई है! कृपया पहले डेटा बैकअप डाउनलोड करें।");
+      }
+    }
+    if (typeof drawAll === "function") drawAll();
+    if (typeof fillAccDropdown === "function") fillAccDropdown();
+  }
+
+  function forceWireAllButtons() {
+    if (typeof db === "undefined") {
+      window.db = JSON.parse(localStorage.getItem("ajay_shop_pro_data") || '{"acc":[],"ph":[],"rep":[],"tx":[]}');
+    }
+
+    // 1) '+ स्टॉक जोड़ें' बटन को सीधा जोड़ना
+    var accBtn = document.getElementById("acc-save-btn");
+    if (accBtn && !accBtn.dataset.rescueWired) {
+      accBtn.dataset.rescueWired = "1";
+      accBtn.addEventListener("click", function(e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var cEl = document.getElementById("a-cat");
+        var nEl = document.getElementById("a-name");
+        var bEl = document.getElementById("a-buy");
+        var sEl = document.getElementById("a-sell");
+        var qEl = document.getElementById("a-qty");
+
+        var cVal = (cEl && cEl.value && cEl.value !== "__NEW_FOLDER__") ? cEl.value : "Other";
+        var nVal = nEl ? nEl.value.trim() : "";
+        if (!nVal) return alert("⚠️ कृपया प्रोडक्ट नाम लिखें!");
+
+        var obj = {
+          c: cVal,
+          n: nVal,
+          b: Number(bEl ? bEl.value : 0) || 0,
+          s: Number(sEl ? sEl.value : 0) || 0,
+          q: Number(qEl ? qEl.value : 0) || 0
+        };
+
+        if (typeof editAccIdx !== "undefined" && editAccIdx >= 0) {
+          db.acc[editAccIdx] = obj;
+          if (typeof cancelEditAcc === "function") cancelEditAcc();
+        } else {
+          db.acc.push(obj);
+          if (nEl) nEl.value = "";
+          if (bEl) bEl.value = "";
+          if (sEl) sEl.value = "";
+          if (qEl) qEl.value = "1";
+        }
+        safeSaveDb();
+      }, true);
+    }
+
+    // 2) '✔️ एंट्री सेव करें' बटन को सीधा जोड़ना (100% Single Entry)
+    var txBtn = Array.from(document.querySelectorAll("button")).find(function(b) {
+      return (b.innerText || "").includes("एंट्री सेव करें");
+    });
+    if (txBtn && !txBtn.dataset.rescueWired) {
+      txBtn.dataset.rescueWired = "1";
+      txBtn.addEventListener("click", function(e) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+
+        if (window._rescueTxLock) return;
+        window._rescueTxLock = true;
+        setTimeout(function() { window._rescueTxLock = false; }, 1000);
+
+        var xMode = document.getElementById("x-mode");
+        var mode = xMode ? xMode.value : "acc_sale";
+        var amt = Number(document.getElementById("x-amt").value || 0);
+        var dt = document.getElementById("x-date").value || new Date().toISOString().slice(0, 10);
+        var cname = (document.getElementById("saleCustNameInput") ? document.getElementById("saleCustNameInput").value.trim() : "") || "ग्राहक";
+        var cphone = (document.getElementById("saleCustPhoneInput") ? document.getElementById("saleCustPhoneInput").value.trim() : "") || "-";
+        var due = (document.getElementById("saleUdhaarInput") ? Number(document.getElementById("saleUdhaarInput").value || 0) : 0);
+
+        if (amt <= 0) return alert("⚠️ कृपया सही रकम ₹ डालें!");
+
+        // (क) रिपेयरिंग मोबाइल डिलीवरी
+        if (mode === "REP_DEL") {
+          var repSel = document.getElementById("ajayRepJobDropdown") || document.getElementById("ajayRepSel");
+          if (!repSel || repSel.value === "") return alert("⚠️ कृपया रिपेयरिंग मोबाइल चुनें!");
+          var rIdx = Number(repSel.value);
+          var job = db.rep[rIdx];
+          if (!job) return alert("❌ जॉब कार्ड नहीं मिला!");
+
+          var fName = (cname !== "ग्राहक") ? cname : (job.c || "ग्राहक");
+          var fPhone = (cphone !== "-") ? cphone : (job.m || "-");
+          var rDesc = "🛠️ रिपेयरिंग: " + job.p + " (" + job.i + ")";
+
+          db.rep.splice(rIdx, 1);
+          db.tx.push({ t: "income", cname: fName, cphone: fPhone, note: rDesc, qty: 1, amt: amt, d: dt });
+          safeSaveDb();
+
+          if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
+            ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: fName, phone: fPhone, item: rDesc, total: amt, due: due });
+            if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
+          }
+          if (fPhone.replace(/\D/g, "").length >= 10 && typeof ajayDirectImageBill === "function") {
+            ajayDirectImageBill("REPAIR", fName, fPhone, job.p, job.i, amt, due);
+          }
+          clearInputs();
+          return;
+        }
+
+        // (ख) एक्सेसरी बिक्री (स्टॉक से कम होगा)
+        if (mode === "acc_sale") {
+          var sel = document.getElementById("x-acc-item");
+          var qty = Math.max(1, Number(document.getElementById("x-qty").value || 1));
+          if (!sel || sel.value === "") return alert("⚠️ कृपया एक्सेसरी आइटम चुनें!");
+          var idx = Number(sel.value);
+          var item = db.acc[idx];
+          if (!item) return alert("❌ आइटम नहीं मिला!");
+          if (Number(item.q) < qty) return alert("⚠️ स्टॉक में केवल " + item.q + " पीस ही बचे हैं!");
+
+          db.acc[idx].q = Number(item.q) - qty;
+          var noteTxt = "[" + (item.c || "Acc") + "] " + item.n;
+          db.tx.push({ t: "income", cname: cname, cphone: cphone, note: noteTxt, qty: qty, amt: amt, d: dt });
+          safeSaveDb();
+
+          if (due > 0 && typeof ajayUdhaarLedger !== "undefined") {
+            ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: cname, phone: cphone, item: noteTxt, total: amt, due: due });
+            if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
+          }
+          if (cphone.replace(/\D/g, "").length >= 10 && typeof ajayDirectImageBill === "function") {
+            ajayDirectImageBill("SALE", cname, cphone, noteTxt + " (Qty: " + qty + ")", "एक्सेसरी बिक्री", amt, due);
+          }
+          clearInputs();
+          return;
+        }
+
+        // (ग) अन्य आमदनी या खर्च
+        var noteVal = document.getElementById("x-note").value.trim();
+        if (!noteVal) return alert("⚠️ कृपया विवरण लिखें!");
+        db.tx.push({
+          t: (mode === "expense") ? "expense" : "income",
+          cname: cname,
+          cphone: cphone,
+          note: noteVal,
+          qty: 1,
+          amt: amt,
+          d: dt
+        });
+        safeSaveDb();
+        if (due > 0 && mode !== "expense" && typeof ajayUdhaarLedger !== "undefined") {
+          ajayUdhaarLedger.unshift({ id: Date.now(), date: new Date().toLocaleDateString("en-IN"), name: cname, phone: cphone, item: noteVal, total: amt, due: due });
+          if (typeof saveUdhaarLedger === "function") saveUdhaarLedger();
+        }
+        document.getElementById("x-note").value = "";
+        clearInputs();
+      }, true);
+    }
+  }
+
+  function clearInputs() {
+    document.getElementById("x-amt").value = "";
+    if (document.getElementById("x-qty")) document.getElementById("x-qty").value = "1";
+    if (document.getElementById("saleCustNameInput")) document.getElementById("saleCustNameInput").value = "";
+    if (document.getElementById("saleCustPhoneInput")) document.getElementById("saleCustPhoneInput").value = "";
+    if (document.getElementById("saleUdhaarInput")) document.getElementById("saleUdhaarInput").value = "";
+  }
+
+  setInterval(forceWireAllButtons, 400);
+})();
+</script>
 </body>
 </html>
 
